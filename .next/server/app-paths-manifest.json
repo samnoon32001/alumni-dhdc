@@ -1,10 +1,7 @@
 {
   "/api/zones/route": "app/api/zones/route.js",
-  "/api/announcements/route": "app/api/announcements/route.js",
   "/api/donations/route": "app/api/donations/route.js",
-  "/api/auth/route": "app/api/auth/route.js",
-  "/api/upload/photo/route": "app/api/upload/photo/route.js",
-  "/api/onboarding/route": "app/api/onboarding/route.js",
   "/api/alumni/route": "app/api/alumni/route.js",
+  "/api/announcements/route": "app/api/announcements/route.js",
   "/page": "app/page.js"
 }

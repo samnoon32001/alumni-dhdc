@@ -1,5 +1,5 @@
 datasource db {
-  provider = "postgresql"
+  provider = "mongodb"
   url      = env("DATABASE_URL")
 }
 
@@ -8,9 +8,9 @@ generator client {
 }
 
 model User {
-  id              String   @id @default(cuid())
+  id              String   @id @default(cuid()) @map("_id")
   username        String   @unique
-  role            String   // 'super_admin' | 'teacher' | 'student'
+  role            String // 'super_admin' | 'teacher' | 'student'
   name            String
   email           String?
   phone           String?
@@ -22,27 +22,26 @@ model User {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  @@index([username])
   @@index([role])
 }
 
 model ClassRoom {
-  id                  String    @id @default(cuid())
+  id                  String   @id @default(cuid()) @map("_id")
   name                String
   academicYear        String
   classTeacherId      String?
-  status              String    @default("active")
-  isAttendanceEnabled Boolean   @default(true)
-  createdDate         DateTime  @default(now())
+  status              String   @default("active")
+  isAttendanceEnabled Boolean  @default(true)
+  createdDate         DateTime @default(now())
 
-  students            Student[]
-  subjects            Subject[]
+  students Student[]
+  subjects Subject[]
 
   @@index([academicYear])
 }
 
 model Student {
-  id                 String    @id @default(cuid())
+  id                 String    @id @default(cuid()) @map("_id")
   admissionNumber    String    @unique
   name               String
   classId            String
@@ -65,22 +64,20 @@ model Student {
   alumniId           String?
   isAlumni           Boolean   @default(false)
 
-  marks              Mark[]
-  achievements       Achievement[]
-  behaviorRecords    BehaviorRecord[]
-  leaveApplications  LeaveApplication[]
-  attendanceRecords  AttendanceRecord[]
-  attendanceClearances AttendanceClearance[]
+  marks                      Mark[]
+  achievements               Achievement[]
+  behaviorRecords            BehaviorRecord[]
+  leaveApplications          LeaveApplication[]
+  attendanceRecords          AttendanceRecord[]
+  attendanceClearances       AttendanceClearance[]
   leaveClearanceApplications StudentLeaveClearanceApplication[]
-  complaintsFeedback ComplaintFeedback[]
+  complaintsFeedback         ComplaintFeedback[]
 
   @@index([classId])
-  @@index([admissionNumber])
-  @@index([username])
 }
 
 model Teacher {
-  id                     String   @id @default(cuid())
+  id                     String   @id @default(cuid()) @map("_id")
   name                   String
   phone                  String?
   email                  String?
@@ -95,49 +92,48 @@ model Teacher {
   roleIds                String[] @default([])
   customPermissions      String[] @default([])
   deniedPermissions      String[] @default([])
-
-  @@index([username])
 }
 
 model Subject {
-  id                   String            @id @default(cuid())
+  id                   String    @id @default(cuid()) @map("_id")
   name                 String
   code                 String
   classId              String
-  classIds             String[]          @default([])
-  class                ClassRoom         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  classIds             String[]  @default([])
+  class                ClassRoom @relation(fields: [classId], references: [id], onDelete: Cascade)
   assignedTeacherId    String?
   teacherId            String?
-  status               String            @default("active")
-  trackAttendance      Boolean           @default(true)
-  isSplitSubject       Boolean           @default(false)
+  status               String    @default("active")
+  trackAttendance      Boolean   @default(true)
+  trackCce             Boolean   @default(true)
+  isSplitSubject       Boolean   @default(false)
   splitGroupName       String?
-  enrolledStudentIds   String[]          @default([])
-  additionalTeacherIds String[]          @default([])
+  enrolledStudentIds   String[]  @default([])
+  additionalTeacherIds String[]  @default([])
 
-  evaluationLevels     EvaluationLevel[]
-  marks                Mark[]
-  attendanceRecords    AttendanceRecord[]
+  evaluationLevels  EvaluationLevel[]
+  marks             Mark[]
+  attendanceRecords AttendanceRecord[]
 
   @@index([classId])
 }
 
 model EvaluationLevel {
-  id           String    @id @default(cuid())
+  id           String  @id @default(cuid()) @map("_id")
   subjectId    String
-  subject      Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  subject      Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   name         String
   maximumMark  Float
-  displayOrder Int       @default(0)
-  status       String    @default("active")
+  displayOrder Int     @default(0)
+  status       String  @default("active")
 
-  marks        Mark[]
+  marks Mark[]
 
   @@index([subjectId])
 }
 
 model Mark {
-  id                String          @id @default(cuid())
+  id                String          @id @default(cuid()) @map("_id")
   studentId         String
   student           Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
   classId           String
@@ -158,13 +154,13 @@ model Mark {
 }
 
 model AcademicYear {
-  id        String  @id @default(cuid())
+  id        String  @id @default(cuid()) @map("_id")
   year      String  @unique
   isCurrent Boolean @default(false)
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
+  id        String   @id @default(cuid()) @map("_id")
   userId    String
   userName  String
   role      String
@@ -179,7 +175,7 @@ model AuditLog {
 }
 
 model Achievement {
-  id             String   @id @default(cuid())
+  id             String   @id @default(cuid()) @map("_id")
   studentId      String
   student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
   title          String
@@ -196,9 +192,9 @@ model Achievement {
 }
 
 model BehaviorRecord {
-  id             String   @id @default(cuid())
+  id             String  @id @default(cuid()) @map("_id")
   studentId      String
-  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student        Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   type           String
   title          String
   description    String
@@ -216,7 +212,7 @@ model BehaviorRecord {
 }
 
 model ActiveHourSlot {
-  id              String  @id @default(cuid())
+  id              String  @id @default(cuid()) @map("_id")
   label           String
   startTime       String
   endTime         String
@@ -225,7 +221,7 @@ model ActiveHourSlot {
 }
 
 model LeaveApplication {
-  id                     String    @id @default(cuid())
+  id                     String    @id @default(cuid()) @map("_id")
   studentId              String
   student                Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
   studentAdmissionNumber String
@@ -233,6 +229,12 @@ model LeaveApplication {
   classId                String
   academicYear           String?
   leaveType              String
+  departureDate          String?
+  departureTime          String?
+  expectedArrivalDate    String?
+  expectedArrivalTime    String?
+  classTimeMinutes       Int?
+  classTimeFormatted     String?
   startDate              String
   endDate                String
   startTime              String?
@@ -243,11 +245,19 @@ model LeaveApplication {
   reason                 String
   status                 String    @default("pending")
   appliedAt              DateTime  @default(now())
+  appliedBy              String?
+  appliedById            String?
+  appliedByName          String?
+  appliedByRole          String?
   reviewedBy             String?
   reviewedByName         String?
+  reviewedByRole         String?
   reviewedAt             DateTime?
   hasArrived             Boolean   @default(false)
+  actualArrivalDate      String?
+  actualArrivalTime      String?
   arrivedAt              DateTime?
+  arrivalRemarks         String?
   remarks                String?
 
   @@index([studentId])
@@ -255,28 +265,28 @@ model LeaveApplication {
 }
 
 model AttendanceRecord {
-  id             String   @id @default(cuid())
-  date           String
-  academicYear   String?
-  classId        String
-  subjectId      String
-  subject        Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  period         Int
-  studentId      String
-  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  status         String
+  id              String   @id @default(cuid()) @map("_id")
+  date            String
+  academicYear    String?
+  classId         String
+  subjectId       String
+  subject         Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  period          Int
+  studentId       String
+  student         Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status          String
   lateArrivalTime String?
-  lateReason     String?
-  markedBy       String
-  markedAt       DateTime @default(now())
-  remarks        String?
+  lateReason      String?
+  markedBy        String
+  markedAt        DateTime @default(now())
+  remarks         String?
 
   @@index([date, classId, subjectId, period])
   @@index([studentId, date])
 }
 
 model AttendanceClearance {
-  id                 String   @id @default(cuid())
+  id                 String   @id @default(cuid()) @map("_id")
   studentId          String
   student            Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
   subjectId          String?
@@ -293,7 +303,7 @@ model AttendanceClearance {
 }
 
 model StudentLeaveClearanceApplication {
-  id                     String    @id @default(cuid())
+  id                     String    @id @default(cuid()) @map("_id")
   studentId              String
   student                Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
   studentName            String
@@ -321,7 +331,7 @@ model StudentLeaveClearanceApplication {
 }
 
 model ComplaintFeedback {
-  id                     String    @id @default(cuid())
+  id                     String    @id @default(cuid()) @map("_id")
   studentId              String
   student                Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
   studentAdmissionNumber String
@@ -329,6 +339,7 @@ model ComplaintFeedback {
   classId                String
   receiverType           String
   title                  String
+  subject                String?
   category               String
   message                String
   status                 String    @default("pending")
@@ -336,7 +347,9 @@ model ComplaintFeedback {
   respondedBy            String?
   respondedByName        String?
   respondedAt            DateTime?
+  resolvedAt             DateTime?
   submittedAt            DateTime  @default(now())
+  createdAt              DateTime?
   isAnonymous            Boolean   @default(false)
 
   @@index([studentId])
@@ -345,7 +358,7 @@ model ComplaintFeedback {
 }
 
 model AttendanceRulesConfig {
-  id                               String   @id @default("default")
+  id                               String   @id @default("default") @map("_id")
   maxOfficialLeavePercent          Float    @default(10)
   maxCasualLeavePercent            Float    @default(15)
   maxTotalLeavesPercent            Float    @default(25)
@@ -358,7 +371,7 @@ model AttendanceRulesConfig {
 }
 
 model TimetablePeriodDefinition {
-  id           String  @id @default(cuid())
+  id           String  @id @default(cuid()) @map("_id")
   periodNumber Int
   name         String
   startTime    String
@@ -368,7 +381,7 @@ model TimetablePeriodDefinition {
 }
 
 model TimetableSlot {
-  id           String  @id @default(cuid())
+  id           String  @id @default(cuid()) @map("_id")
   dayOfWeek    String
   periodNumber Int
   classId      String
@@ -381,7 +394,7 @@ model TimetableSlot {
 }
 
 model RoleDefinition {
-  id          String   @id
+  id          String   @id @map("_id")
   name        String
   description String?
   isSystem    Boolean  @default(false)
@@ -389,7 +402,7 @@ model RoleDefinition {
 }
 
 model ShowcaseCard {
-  id                     String   @id @default(cuid())
+  id                     String   @id @default(cuid()) @map("_id")
   title                  String
   subtitle               String?
   studentName            String
@@ -420,28 +433,28 @@ model ShowcaseCard {
 }
 
 model StudentAccountTransaction {
-  id                     String   @id @default(cuid())
+  id                     String    @id @default(cuid()) @map("_id")
   studentId              String
   studentAdmissionNumber String?
   studentName            String?
   classId                String?
-  type                   String   // 'income' | 'expense'
-  category               String   // e.g. "Stationery", "Books", "Pocket Money", "Mess", "Fee"
+  type                   String // 'income' | 'expense'
+  category               String // e.g. "Stationery", "Books", "Pocket Money", "Mess", "Fee"
   amount                 Float
-  date                   DateTime @default(now())
+  date                   DateTime  @default(now())
   description            String?
-  paymentMode            String?  @default("cash") // 'cash' | 'upi' | 'bank_transfer' | 'online' | 'other'
+  paymentMode            String?   @default("cash") // 'cash' | 'upi' | 'bank_transfer' | 'online' | 'other'
   receiptNumber          String?
-  recordedBy             String?  // User ID
+  recordedBy             String? // User ID
   recordedByName         String?
   recordedByRole         String?
   academicYear           String?
-  status                 String?  @default("confirmed") // 'draft' | 'confirmed'
+  status                 String?   @default("confirmed") // 'draft' | 'confirmed'
   confirmedBy            String?
   confirmedByName        String?
   confirmedAt            DateTime?
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   @@index([studentId])
   @@index([classId])
@@ -453,7 +466,7 @@ model StudentAccountTransaction {
 }
 
 model StudentAccountCategory {
-  id          String   @id @default(cuid())
+  id          String   @id @default(cuid()) @map("_id")
   name        String   @unique
   type        String   @default("both") // 'income' | 'expense' | 'both'
   description String?
@@ -462,13 +475,14 @@ model StudentAccountCategory {
 }
 
 model SystemLockSettings {
-  id                  String  @id @default("default")
-  isLevelAddingLocked Boolean @default(false)
-  isMarkEntryLocked   Boolean @default(false)
+  id                   String   @id @default("default") @map("_id")
+  isLevelAddingLocked  Boolean  @default(false)
+  isMarkEntryLocked    Boolean  @default(false)
+  allowedReceiverTypes String[] @default(["principal", "academic_assistant", "class_teacher", "hod", "hos", "super_admin"])
 }
 
 model InstitutionSettings {
-  id                String   @id @default("default")
+  id                String   @id @default("default") @map("_id")
   name              String   @default("DARUL HIDAYA DA'WA COLLEGE, MANOOR")
   shortName         String   @default("DHDC Portal")
   subtitle          String?  @default("Continuous & Comprehensive Evaluation System")
@@ -487,7 +501,7 @@ model InstitutionSettings {
 }
 
 model ReadingProgramSettings {
-  id                       String   @id @default("default")
+  id                       String   @id @default("default") @map("_id")
   isEnabledForAll          Boolean  @default(false)
   allowedClassIds          String[] @default([])
   allowedStudentIds        String[] @default([])
@@ -500,7 +514,7 @@ model ReadingProgramSettings {
 }
 
 model ReadingBook {
-  id                     String            @id @default(cuid())
+  id                     String            @id @default(cuid()) @map("_id")
   studentId              String
   studentName            String
   studentAdmissionNumber String
@@ -528,7 +542,7 @@ model ReadingBook {
 }
 
 model ReadingActivity {
-  id                     String      @id @default(cuid())
+  id                     String      @id @default(cuid()) @map("_id")
   bookId                 String
   book                   ReadingBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
   bookTitle              String
@@ -562,7 +576,7 @@ model ReadingActivity {
 }
 
 model ReadingTask {
-  id               String   @id @default(cuid())
+  id               String   @id @default(cuid()) @map("_id")
   title            String
   description      String
   targetType       String   @default("all_allowed")
@@ -593,7 +607,7 @@ model ReadingTask {
 // =========================================================================
 
 model AlumniZone {
-  id          String   @id @default(cuid())
+  id          String   @id @default(cuid()) @map("_id")
   name        String   @unique
   region      String   @default("Kerala") // "Kerala", "India", "International"
   description String?
@@ -602,79 +616,78 @@ model AlumniZone {
 }
 
 model Alumni {
-  id                     String             @id @default(cuid())
-  admissionNumber        String             @unique
-  name                   String
-  gender                 String?
-  dob                    String?
-  bloodGroup             String?
-  photoUrl               String?
-  
+  id              String  @id @default(cuid()) @map("_id")
+  admissionNumber String  @unique
+  name            String
+  gender          String?
+  dob             String?
+  bloodGroup      String?
+  photoUrl        String?
+
   // Contact & Social
-  email                  String?
-  phone                  String?
-  whatsappNumber         String?
-  
+  email          String?
+  phone          String?
+  whatsappNumber String?
+
   // Mandatory Zone & Geography
-  zoneId                 String?
-  zone                   AlumniZone?        @relation(fields: [zoneId], references: [id], onDelete: SetNull)
-  zoneName               String?
-  
+  zoneId   String?
+  zone     AlumniZone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  zoneName String?
+
   // Addresses
-  permanentAddress       String?
-  currentCity            String?
-  currentState           String?            @default("Kerala")
-  currentCountry         String?            @default("India")
-  postalCode             String?
+  permanentAddress String?
+  currentCity      String?
+  currentState     String? @default("Kerala")
+  currentCountry   String? @default("India")
+  postalCode       String?
 
   // Academic & Batch Details
   admissionYear          String?
-  passoutBatchYear       String             // e.g. "2024", "2025"
-  completedClass         String             @default("10th Standard")
+  passoutBatchYear       String // e.g. "2024", "2025"
+  completedClass         String  @default("10th Standard")
   finalGradeOrPercentage String?
-  
-  // Current Professional / Higher Education
-  currentStatus          String?            @default("Higher Studies") // "Higher Studies", "Employed", "Business", "Research"
-  currentInstitution     String?
-  courseOrDegree         String?
-  designation            String?
-  organizationOrCompany  String?
-  
-  // Onboarding & Profile Completion Flag
-  isProfileCompleted     Boolean            @default(false)
-  completedSteps         Int                @default(0)
-  
-  // Privacy & Directory Settings
-  isPublicProfile        Boolean            @default(true)
-  showContactNumber      Boolean            @default(false)
-  showEmail              Boolean            @default(true)
-  willingToMentor        Boolean            @default(false)
-  
-  // Relational link to Student & User
-  studentId              String?            @unique
-  userId                 String?            @unique
-  verificationStatus     String             @default("VERIFIED") // "VERIFIED", "PENDING", "REJECTED"
-  bio                    String?
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
 
-  donations              AlumniDonation[]
-  readNotificationIds    String[]           @default([])
+  // Current Professional / Higher Education
+  currentStatus         String? @default("Higher Studies") // "Higher Studies", "Employed", "Business", "Research"
+  currentInstitution    String?
+  courseOrDegree        String?
+  designation           String?
+  organizationOrCompany String?
+
+  // Onboarding & Profile Completion Flag
+  isProfileCompleted Boolean @default(false)
+  completedSteps     Int     @default(0)
+
+  // Privacy & Directory Settings
+  isPublicProfile   Boolean @default(true)
+  showContactNumber Boolean @default(false)
+  showEmail         Boolean @default(true)
+  willingToMentor   Boolean @default(false)
+
+  // Relational link to Student & User
+  studentId          String?  @unique
+  userId             String?  @unique
+  verificationStatus String   @default("VERIFIED") // "VERIFIED", "PENDING", "REJECTED"
+  bio                String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  donations           AlumniDonation[]
+  readNotificationIds String[]         @default([])
 
   @@index([zoneId])
   @@index([passoutBatchYear])
-  @@index([admissionNumber])
   @@index([isProfileCompleted])
 }
 
 model AlumniAnnouncement {
-  id            String    @id @default(cuid())
+  id            String    @id @default(cuid()) @map("_id")
   title         String
   content       String
   category      String    @default("General") // "General", "Event", "Reunion", "Donation Drive", "Urgent"
   targetZoneId  String?
   targetBatch   String?
-  priority      String    @default("normal")  // "normal", "high", "urgent"
+  priority      String    @default("normal") // "normal", "high", "urgent"
   attachmentUrl String?
   bannerUrl     String?
   isPinned      Boolean   @default(false)
@@ -689,24 +702,24 @@ model AlumniAnnouncement {
 }
 
 model AlumniDonationCycle {
-  id            String           @id @default(cuid())
-  academicYear  String           // e.g. "2025-2026"
-  cycle         String           // "H1_JAN_JUN" or "H2_JUL_DEC"
-  label         String           // "2025-2026 Term 1 (H1)" or "2025-2026 Term 2 (H2)"
+  id            String   @id @default(cuid()) @map("_id")
+  academicYear  String // e.g. "2025-2026"
+  cycle         String // "H1_JAN_JUN" or "H2_JUL_DEC"
+  label         String // "2025-2026 Term 1 (H1)" or "2025-2026 Term 2 (H2)"
   startDate     DateTime
   endDate       DateTime
-  defaultTarget Float            @default(3000.0)
-  isCurrent     Boolean          @default(false)
+  defaultTarget Float    @default(3000.0)
+  isCurrent     Boolean  @default(false)
   description   String?
-  createdAt     DateTime         @default(now())
+  createdAt     DateTime @default(now())
 
-  donations     AlumniDonation[]
+  donations AlumniDonation[]
 
   @@unique([academicYear, cycle])
 }
 
 model AlumniDonation {
-  id              String              @id @default(cuid())
+  id              String              @id @default(cuid()) @map("_id")
   alumniId        String
   alumni          Alumni              @relation(fields: [alumniId], references: [id], onDelete: Cascade)
   admissionNumber String
@@ -717,19 +730,19 @@ model AlumniDonation {
   paidAmount      Float               @default(0.0)
   balanceAmount   Float               @default(0.0)
   status          String              @default("PENDING") // "PENDING", "PARTIAL", "COMPLETED", "OVERDUE"
-  
+
   lastPaymentDate DateTime?
   paymentMethod   String?
   transactionRef  String?
-  receiptNumber   String?             @unique
+  receiptNumber   String?   @unique
   receiptUrl      String?
   notes           String?
   recordedBy      String?
   recordedByName  String?
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  payments        AlumniPaymentRecord[]
+  payments AlumniPaymentRecord[]
 
   @@index([alumniId])
   @@index([cycleId])
@@ -738,7 +751,7 @@ model AlumniDonation {
 }
 
 model AlumniPaymentRecord {
-  id             String         @id @default(cuid())
+  id             String         @id @default(cuid()) @map("_id")
   donationId     String
   donation       AlumniDonation @relation(fields: [donationId], references: [id], onDelete: Cascade)
   amount         Float
@@ -753,6 +766,109 @@ model AlumniPaymentRecord {
   @@index([donationId])
 }
 
+// ==========================================
+// 📝 ONLINE EXAMS & PROCTORING ENGINE
+// ==========================================
 
+model OnlineExam {
+  id                    String    @id @default(cuid()) @map("_id")
+  title                 String
+  description           String?
+  instructions          String?
+  academicYear          String
+  classId               String
+  subjectId             String
+  createdByTeacherId    String?
+  createdByUserId       String
+  createdByName         String
+  createdByRole         String    @default("teacher")
+  durationMinutes       Int       @default(30)
+  totalMarks            Float     @default(0)
+  passingMarks          Float?
+  status                String    @default("draft") // 'draft' | 'published' | 'closed'
+  startTime             DateTime?
+  endTime               DateTime?
+  enableQuestionSets    Boolean   @default(false)
+  questionSets          String[]  @default(["QA", "QB"])
+  setAssignmentMode     String    @default("alternate") // 'alternate' | 'random' | 'roll_even_odd'
+  shuffleQuestions      Boolean   @default(true)
+  shuffleOptions        Boolean   @default(false)
+  allowSkipToEnd        Boolean   @default(true)
+  requireFullscreen     Boolean   @default(true)
+  blockTabSwitch        Boolean   @default(true)
+  blockCopyPaste        Boolean   @default(true)
+  blockScreenshot       Boolean   @default(true)
+  maxViolations         Int       @default(3)
+  showResultImmediately Boolean   @default(true)
+  questions             Json      @default("[]")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
+  @@index([academicYear])
+  @@index([classId])
+  @@index([subjectId])
+  @@index([status])
+  @@index([createdByUserId])
+}
 
+model OnlineExamSubmission {
+  id                     String    @id @default(cuid()) @map("_id")
+  examId                 String
+  studentId              String
+  studentName            String
+  admissionNumber        String
+  classId                String
+  assignedSet            String    @default("QA")
+  questionOrder          String[]  @default([])
+  skippedQuestionIds     String[]  @default([])
+  answers                Json      @default("{}")
+  questionScores         Json      @default("{}")
+  violations             Json      @default("[]")
+  violationCount         Int       @default(0)
+  fullscreenExitCount    Int       @default(0)
+  tabSwitchCount         Int       @default(0)
+  copyAttemptCount       Int       @default(0)
+  screenshotAttemptCount Int       @default(0)
+  autoScore              Float     @default(0)
+  manualScore            Float     @default(0)
+  totalScore             Float     @default(0)
+  maxScore               Float     @default(0)
+  status                 String    @default("in_progress") // 'in_progress' | 'submitted' | 'graded'
+  startedAt              DateTime  @default(now())
+  submittedAt            DateTime?
+  submissionReason       String? // 'manual' | 'timeout' | 'violation_limit'
+  gradedBy               String?
+  gradedByName           String?
+  gradedAt               DateTime?
+  teacherRemarks         String?
+  updatedAt              DateTime  @updatedAt
+
+  @@unique([examId, studentId])
+  @@index([examId])
+  @@index([studentId])
+  @@index([classId])
+  @@index([status])
+}
+
+model OnlineExamMedia {
+  id        String   @id @default(cuid()) @map("_id")
+  examId    String?
+  kind      String // 'image' | 'audio'
+  mimeType  String
+  fileName  String?
+  sizeBytes Int      @default(0)
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([examId])
+}
+
+model SyncEvent {
+  id        String   @id @default(cuid()) @map("_id")
+  entity    String
+  action    String // 'upsert' | 'delete'
+  recordId  String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
