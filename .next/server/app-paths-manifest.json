@@ -1,7 +1,8 @@
 {
+  "/api/auth/route": "app/api/auth/route.js",
+  "/api/alumni/route": "app/api/alumni/route.js",
   "/api/zones/route": "app/api/zones/route.js",
   "/api/donations/route": "app/api/donations/route.js",
-  "/api/alumni/route": "app/api/alumni/route.js",
   "/api/announcements/route": "app/api/announcements/route.js",
   "/page": "app/page.js"
 }
