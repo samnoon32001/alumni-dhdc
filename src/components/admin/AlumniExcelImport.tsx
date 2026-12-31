@@ -29,6 +29,7 @@ export const AlumniExcelImport: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [importSuccessMsg, setImportSuccessMsg] = useState<string | null>(null);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // 1. Download Demo Excel Template
@@ -48,6 +49,7 @@ export const AlumniExcelImport: React.FC = () => {
     setFileName(file.name);
     setIsProcessing(true);
     setImportSuccessMsg(null);
+    setImportErrors([]);
     setErrorMsg(null);
 
     try {
@@ -64,6 +66,7 @@ export const AlumniExcelImport: React.FC = () => {
       setValidationResult(null);
     } finally {
       setIsProcessing(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -74,6 +77,7 @@ export const AlumniExcelImport: React.FC = () => {
     setIsImporting(true);
     setErrorMsg(null);
     setImportSuccessMsg(null);
+    setImportErrors([]);
 
     try {
       const res = await fetch('/api/excel', {
@@ -86,9 +90,15 @@ export const AlumniExcelImport: React.FC = () => {
         throw new Error(data.error || 'Failed to complete bulk import');
       }
 
+      const failedCount = data.failedCount ?? (Array.isArray(data.errors) ? data.errors.length : 0);
       setImportSuccessMsg(
-        `Successfully imported and registered ${data.successCount} alumni records! Login accounts have been generated.`
+        `Successfully imported and registered ${data.successCount} alumni records!${
+          failedCount > 0 ? ` (${failedCount} failed — see details below.)` : ' Login accounts have been generated.'
+        }`
       );
+      if (Array.isArray(data.errors) && data.errors.length > 0) {
+        setImportErrors(data.errors);
+      }
       setValidationResult(null);
       setFileName(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -103,6 +113,7 @@ export const AlumniExcelImport: React.FC = () => {
     setFileName(null);
     setValidationResult(null);
     setImportSuccessMsg(null);
+    setImportErrors([]);
     setErrorMsg(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -190,17 +201,26 @@ export const AlumniExcelImport: React.FC = () => {
 
       {/* Success Notification */}
       {importSuccessMsg && (
-        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 text-xs font-semibold">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-            <span>{importSuccessMsg}</span>
+        <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5 text-xs font-semibold">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>{importSuccessMsg}</span>
+            </div>
+            <button
+              onClick={handleReset}
+              className="text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
+            >
+              Import Another Sheet
+            </button>
           </div>
-          <button
-            onClick={handleReset}
-            className="text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
-          >
-            Import Another Sheet
-          </button>
+          {importErrors.length > 0 && (
+            <ul className="list-disc list-inside text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5 pl-2">
+              {importErrors.map((err, idx) => (
+                <li key={idx}>{err}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

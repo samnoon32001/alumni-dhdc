@@ -453,7 +453,9 @@ export const DonationAdminView: React.FC = () => {
 
     try {
       const rawRows = await parseIflahFundExcel(file);
-      const knownAdmissions = new Set(allAlumni.map((a) => a.admissionNumber.trim()));
+      const knownAdmissions = new Set(
+        allAlumni.map((a) => a.admissionNumber.trim().replace(/\.0$/, '').toLowerCase())
+      );
       const validated = validateIflahFundRows(rawRows, knownAdmissions);
       setExcelValidation(validated);
     } catch (err: any) {
@@ -461,6 +463,7 @@ export const DonationAdminView: React.FC = () => {
       setExcelValidation(null);
     } finally {
       setIsProcessingExcel(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -1077,6 +1080,23 @@ export const DonationAdminView: React.FC = () => {
                   </button>
                 </div>
 
+                {/* Invalid Rows Details */}
+                {excelValidation.invalidRows.length > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                    <p className="font-bold">Skipped rows requiring correction:</p>
+                    <ul className="list-disc list-inside text-[11px] space-y-0.5 pl-2">
+                      {excelValidation.invalidRows.slice(0, 10).map((inv, idx) => (
+                        <li key={idx}>
+                          Row #{inv.rowNumber}: {inv.reason}
+                        </li>
+                      ))}
+                      {excelValidation.invalidRows.length > 10 && (
+                        <li>...and {excelValidation.invalidRows.length - 10} more</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+
                 {/* Preview Table */}
                 <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
                   <table className="w-full text-left text-xs">
@@ -1116,6 +1136,13 @@ export const DonationAdminView: React.FC = () => {
                   Imported <strong>{excelImportResult.imported}</strong> payment records into the ledger.
                   {excelImportResult.skipped > 0 && ` (Skipped ${excelImportResult.skipped} rows)`}
                 </p>
+                {excelImportResult.errors.length > 0 && (
+                  <ul className="list-disc list-inside text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5 pl-2 pt-1">
+                    {excelImportResult.errors.map((err, idx) => (
+                      <li key={idx}>{err}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
           </div>

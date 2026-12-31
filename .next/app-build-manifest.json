@@ -21,11 +21,6 @@
       "static/chunks/main-app.js",
       "static/chunks/app/api/alumni/route.js"
     ],
-    "/api/auth/route": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/api/auth/route.js"
-    ],
     "/api/zones/route": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
@@ -36,10 +31,10 @@
       "static/chunks/main-app.js",
       "static/chunks/app/api/donations/route.js"
     ],
-    "/api/excel/route": [
+    "/api/auth/route": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/api/excel/route.js"
+      "static/chunks/app/api/auth/route.js"
     ],
     "/api/upload/photo/route": [
       "static/chunks/webpack.js",
@@ -50,21 +45,6 @@
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
       "static/chunks/app/api/onboarding/route.js"
-    ],
-    "/api/donations/cycles/route": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/api/donations/cycles/route.js"
-    ],
-    "/api/transition/route": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/api/transition/route.js"
-    ],
-    "/api/donations/import/route": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/api/donations/import/route.js"
     ]
   }
 }

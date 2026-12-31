@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import type { AlumniImportRow } from '@/utils/excel';
 
+function toOptString(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  const s = String(value).trim();
+  return s ? s : undefined;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { rows } = await req.json();
@@ -22,19 +28,34 @@ export async function POST(req: NextRequest) {
 
     for (const r of rows as AlumniImportRow[]) {
       try {
-        const cleanAdm = String(r.admissionNumber || '').trim().replace(/\.0$/, '');
-        const cleanName = String(r.name || '').trim();
-        const cleanBatch = String(r.passoutBatchYear || '').trim().replace(/\.0$/, '');
+        const cleanAdm = String(r.admissionNumber ?? '').trim().replace(/\.0$/, '');
+        const cleanName = String(r.name ?? '').trim();
+        const cleanBatch = String(r.passoutBatchYear ?? '').trim().replace(/\.0$/, '');
 
         if (!cleanAdm || !cleanName || !cleanBatch) {
+          errors.push(`Skipped row with missing required fields (Ad.No: "${cleanAdm}", Name: "${cleanName}", Batch: "${cleanBatch}").`);
           continue;
         }
+
+        const completedClass = toOptString(r.completedClass) || '10th Standard';
+        const phone = toOptString(r.phone)?.replace(/\.0$/, '');
+        const whatsappNumber = toOptString(r.whatsappNumber)?.replace(/\.0$/, '');
+        const email = toOptString(r.email);
+        const gender = toOptString(r.gender);
+        const bloodGroup = toOptString(r.bloodGroup);
+        const currentStatus = toOptString(r.currentStatus) || 'Higher Studies';
+        const currentInstitution = toOptString(r.currentInstitution);
+        const courseOrDegree = toOptString(r.courseOrDegree);
+        const currentCity = toOptString(r.currentCity);
+        const currentState = toOptString(r.currentState) || 'Kerala';
+        const permanentAddress = toOptString(r.permanentAddress);
+        const rawZoneName = toOptString(r.zoneName);
 
         // Zone resolution
         let zoneId: string | null = null;
         let zoneName: string | null = null;
-        if (r.zoneName) {
-          const zTrim = r.zoneName.trim();
+        if (rawZoneName) {
+          const zTrim = rawZoneName;
           const existingId = zoneMap.get(zTrim.toLowerCase());
           if (existingId) {
             zoneId = existingId;
@@ -59,55 +80,55 @@ export async function POST(req: NextRequest) {
           update: {
             name: cleanName,
             passoutBatchYear: cleanBatch,
-            completedClass: r.completedClass || '10th Standard',
-            phone: r.phone || undefined,
-            whatsappNumber: r.whatsappNumber || undefined,
-            email: r.email || undefined,
-            gender: r.gender || undefined,
-            bloodGroup: r.bloodGroup || undefined,
+            completedClass,
+            phone,
+            whatsappNumber,
+            email,
+            gender,
+            bloodGroup,
             zoneId: zoneId || undefined,
             zoneName: zoneName || undefined,
-            currentStatus: r.currentStatus || 'Higher Studies',
-            currentInstitution: r.currentInstitution || undefined,
-            courseOrDegree: r.courseOrDegree || undefined,
-            currentCity: r.currentCity || undefined,
-            currentState: r.currentState || 'Kerala',
-            permanentAddress: r.permanentAddress || undefined,
+            currentStatus,
+            currentInstitution,
+            courseOrDegree,
+            currentCity,
+            currentState,
+            permanentAddress,
           },
           create: {
             admissionNumber: cleanAdm,
             name: cleanName,
             passoutBatchYear: cleanBatch,
-            completedClass: r.completedClass || '10th Standard',
-            phone: r.phone || null,
-            whatsappNumber: r.whatsappNumber || null,
-            email: r.email || null,
-            gender: r.gender || null,
-            bloodGroup: r.bloodGroup || null,
+            completedClass,
+            phone: phone || null,
+            whatsappNumber: whatsappNumber || null,
+            email: email || null,
+            gender: gender || null,
+            bloodGroup: bloodGroup || null,
             zoneId: zoneId || null,
             zoneName: zoneName || null,
-            currentStatus: r.currentStatus || 'Higher Studies',
-            currentInstitution: r.currentInstitution || null,
-            courseOrDegree: r.courseOrDegree || null,
-            currentCity: r.currentCity || null,
-            currentState: r.currentState || 'Kerala',
-            permanentAddress: r.permanentAddress || null,
-            isProfileCompleted: !!(zoneId && r.permanentAddress),
+            currentStatus,
+            currentInstitution: currentInstitution || null,
+            courseOrDegree: courseOrDegree || null,
+            currentCity: currentCity || null,
+            currentState,
+            permanentAddress: permanentAddress || null,
+            isProfileCompleted: !!(zoneId && permanentAddress),
             completedSteps: zoneId ? 2 : 0,
           },
         });
 
         // Ensure User account exists for this alumnus
         const defaultPass = `${cleanAdm}${cleanAdm}${cleanAdm}`;
-        await prisma.user.upsert({
+        const savedUser = await prisma.user.upsert({
           where: { username: cleanAdm },
           update: {
             role: 'alumni',
             name: cleanName,
             alumniId: savedAlumni.id,
             admissionNumber: cleanAdm,
-            email: r.email || undefined,
-            phone: r.phone || undefined,
+            email,
+            phone,
           },
           create: {
             id: `user-alumni-${savedAlumni.id}`,
@@ -118,10 +139,17 @@ export async function POST(req: NextRequest) {
             alumniId: savedAlumni.id,
             password: defaultPass,
             status: 'active',
-            email: r.email || null,
-            phone: r.phone || null,
+            email: email || null,
+            phone: phone || null,
           },
         });
+
+        if (savedAlumni.userId !== savedUser.id) {
+          await prisma.alumni.update({
+            where: { id: savedAlumni.id },
+            data: { userId: savedUser.id },
+          });
+        }
 
         successCount++;
       } catch (rowErr: any) {
@@ -133,6 +161,7 @@ export async function POST(req: NextRequest) {
       success: true,
       message: `Successfully imported ${successCount} alumni records!`,
       successCount,
+      failedCount: errors.length,
       errors: errors.slice(0, 10),
     });
   } catch (err: any) {

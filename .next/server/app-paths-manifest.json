@@ -1,9 +1,10 @@
 {
-  "/api/donations/route": "app/api/donations/route.js",
-  "/api/donations/import/route": "app/api/donations/import/route.js",
-  "/api/transition/route": "app/api/transition/route.js",
-  "/api/alumni/route": "app/api/alumni/route.js",
-  "/api/announcements/route": "app/api/announcements/route.js",
   "/api/zones/route": "app/api/zones/route.js",
+  "/api/announcements/route": "app/api/announcements/route.js",
+  "/api/donations/route": "app/api/donations/route.js",
+  "/api/auth/route": "app/api/auth/route.js",
+  "/api/upload/photo/route": "app/api/upload/photo/route.js",
+  "/api/onboarding/route": "app/api/onboarding/route.js",
+  "/api/alumni/route": "app/api/alumni/route.js",
   "/page": "app/page.js"
 }

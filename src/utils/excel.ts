@@ -149,6 +149,161 @@ export function downloadAlumniDemoTemplate() {
 }
 
 /**
+ * Finds the best matching header key in a parsed Excel row.
+ * Prefers exact normalized matches before substring matches, and honors exclusions
+ * so columns like "Admission Year" never shadow "Admission No *".
+ */
+function findHeaderKey(
+  row: Record<string, any>,
+  exactPatterns: string[],
+  includePatterns: string[],
+  excludePatterns: string[] = []
+): string | undefined {
+  const keys = Object.keys(row);
+  const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  for (const pat of exactPatterns) {
+    const normPat = normalize(pat);
+    const match = keys.find((k) => normalize(k) === normPat);
+    if (match) return match;
+  }
+
+  for (const pat of includePatterns) {
+    const normPat = normalize(pat);
+    const match = keys.find((k) => {
+      const nk = normalize(k);
+      if (excludePatterns.some((ex) => nk.includes(normalize(ex)))) return false;
+      return nk.includes(normPat);
+    });
+    if (match) return match;
+  }
+
+  return undefined;
+}
+
+/**
+ * Safely converts an Excel cell value to a trimmed string (handles numbers/dates).
+ */
+function cellToString(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return '';
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(value).trim();
+}
+
+/**
+ * Converts an Excel date cell (Date, serial number, DD/MM/YYYY, or YYYY-MM-DD)
+ * into a YYYY-MM-DD string.
+ */
+function normalizeExcelDate(value: unknown): string | undefined {
+  if (value === null || value === undefined || value === '') return undefined;
+
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return undefined;
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  const fromSerial = (serial: number): string | undefined => {
+    if (!isFinite(serial) || serial <= 0) return undefined;
+    const excelEpochMs = Date.UTC(1899, 11, 30);
+    const dt = new Date(excelEpochMs + Math.round(serial) * 86400000);
+    if (isNaN(dt.getTime())) return undefined;
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  if (typeof value === 'number') {
+    return fromSerial(value);
+  }
+
+  const s = String(value).trim();
+  if (!s) return undefined;
+
+  // Numeric string Excel serial date (e.g. "46308")
+  if (/^\d{4,6}(\.\d+)?$/.test(s)) {
+    return fromSerial(Number(s));
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    const day = dmy[1].padStart(2, '0');
+    const month = dmy[2].padStart(2, '0');
+    const year = dmy[3];
+    const dt = new Date(`${year}-${month}-${day}T00:00:00Z`);
+    if (!isNaN(dt.getTime())) return `${year}-${month}-${day}`;
+  }
+
+  // YYYY-MM-DD or ISO-like
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  return s;
+}
+
+/**
+ * Extracts non-empty row objects from a worksheet, skipping blank rows and
+ * detecting the header row if a title/banner row precedes it.
+ */
+function parseWorksheetRows(worksheet: XLSX.WorkSheet): any[] {
+  const initialRows = XLSX.utils.sheet_to_json(worksheet, {
+    defval: '',
+    blankrows: false,
+  }) as Record<string, any>[];
+
+  if (initialRows.length === 0) return [];
+
+  const keys = Object.keys(initialRows[0]);
+  const emptyHeaderCount = keys.filter((k) => k.startsWith('__EMPTY')).length;
+  const hasRealHeader = keys.some((k) => {
+    const nk = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return nk.includes('admission') || nk.includes('adno') || nk.includes('admno');
+  });
+
+  if (!hasRealHeader && emptyHeaderCount >= Math.max(1, Math.floor(keys.length / 2))) {
+    const matrix = XLSX.utils.sheet_to_json(worksheet, {
+      header: 1,
+      defval: '',
+      blankrows: false,
+    }) as any[][];
+
+    const headerRowIndex = matrix.findIndex(
+      (r) =>
+        Array.isArray(r) &&
+        r.some((cell) => {
+          const nk = String(cell ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          return nk.includes('admission') || nk === 'adno' || nk === 'admno';
+        })
+    );
+
+    if (headerRowIndex > 0) {
+      return XLSX.utils.sheet_to_json(worksheet, {
+        defval: '',
+        blankrows: false,
+        range: headerRowIndex,
+      }) as Record<string, any>[];
+    }
+  }
+
+  return initialRows;
+}
+
+/**
  * Parses uploaded Excel file into raw objects
  */
 export async function parseAlumniExcel(file: File): Promise<any[]> {
@@ -156,18 +311,17 @@ export async function parseAlumniExcel(file: File): Promise<any[]> {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const buffer = e.target?.result;
-        const workbook = XLSX.read(buffer, { type: 'binary', cellDates: true });
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
         const sheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[sheetName];
-        const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-        resolve(jsonData);
+        resolve(parseWorksheetRows(worksheet));
       } catch (err) {
         reject(err);
       }
     };
     reader.onerror = (err) => reject(err);
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(file);
   });
 }
 
@@ -183,44 +337,88 @@ export function validateAlumniRows(rows: any[]): ValidatedImportResult {
   rows.forEach((row, index) => {
     const rowNum = index + 2; // Accounting for 1-based index and header row
 
-    // Find admission number column dynamically
-    const admKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('admission') || k.toLowerCase().includes('ad.no') || k.toLowerCase().includes('adno')
+    // Ignore completely blank rows
+    const hasAnyValue = Object.values(row).some((v) => cellToString(v) !== '');
+    if (!hasAnyValue) return;
+
+    const admKey = findHeaderKey(
+      row,
+      ['admission no', 'admission number', 'ad no', 'adm no', 'adno', 'admno', 'reg no', 'roll no'],
+      ['admission', 'adno', 'admno'],
+      ['year', 'date', 'status', 'class', 'batch', 'type', 'mode', 'fee', 'category']
     );
-    const nameKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('name')
+    const nameKey = findHeaderKey(
+      row,
+      ['full name', 'alumni name', 'alumnus name', 'student name', 'name'],
+      ['fullname', 'alumniname', 'alumnusname', 'studentname', 'name'],
+      ['zone', 'chapter', 'college', 'school', 'org', 'company', 'institution', 'course', 'father', 'mother', 'guardian', 'parent', 'level', 'city', 'state', 'country', 'batch']
     );
-    const batchKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('batch') || k.toLowerCase().includes('passout') || k.toLowerCase().includes('year')
+    const batchKey = findHeaderKey(
+      row,
+      ['batch', 'batch year', 'passout batch', 'passout year', 'passout batch year', 'passing year', 'year of passing', 'year'],
+      ['passout', 'batch', 'passingyear', 'year'],
+      ['admissionyear', 'date', 'dob', 'birth']
     );
-    const zoneKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('zone') || k.toLowerCase().includes('chapter')
+    const completedClassKey = findHeaderKey(
+      row,
+      ['completed class', 'class', 'last class'],
+      ['completedclass', 'class']
     );
-    const phoneKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('phone') || k.toLowerCase().includes('mobile')
+    const zoneKey = findHeaderKey(
+      row,
+      ['zone / chapter', 'zone', 'chapter', 'institutional zone'],
+      ['zone', 'chapter']
     );
-    const emailKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('email')
+    const phoneKey = findHeaderKey(
+      row,
+      ['phone number', 'phone', 'mobile number', 'mobile', 'contact number', 'contact'],
+      ['phone', 'mobile', 'contact'],
+      ['whatsapp']
     );
-    const statusKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('status') || k.toLowerCase().includes('occupation')
+    const whatsappKey = findHeaderKey(
+      row,
+      ['whatsapp number', 'whatsapp', 'wa number'],
+      ['whatsapp']
     );
-    const orgKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('college') || k.toLowerCase().includes('org') || k.toLowerCase().includes('institution')
+    const emailKey = findHeaderKey(
+      row,
+      ['email', 'email address', 'mail'],
+      ['email', 'mail']
     );
-    const courseKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('course') || k.toLowerCase().includes('designation')
+    const genderKey = findHeaderKey(row, ['gender', 'sex'], ['gender', 'sex']);
+    const bloodGroupKey = findHeaderKey(row, ['blood group', 'blood'], ['blood']);
+    const statusKey = findHeaderKey(
+      row,
+      ['current status', 'status', 'occupation'],
+      ['status', 'occupation'],
+      ['admission', 'verification', 'marital']
     );
-    const cityKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('city') || k.toLowerCase().includes('place')
+    const orgKey = findHeaderKey(
+      row,
+      ['current college or org', 'current institution', 'college', 'institution', 'organization', 'company'],
+      ['college', 'org', 'institution', 'company', 'university']
     );
-    const addressKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('address')
+    const courseKey = findHeaderKey(
+      row,
+      ['course or designation', 'course', 'degree', 'designation'],
+      ['course', 'designation', 'degree', 'job']
+    );
+    const cityKey = findHeaderKey(
+      row,
+      ['current city', 'city', 'place', 'location'],
+      ['city', 'place', 'location']
+    );
+    const stateKey = findHeaderKey(row, ['state', 'current state'], ['state']);
+    const addressKey = findHeaderKey(
+      row,
+      ['permanent address', 'address'],
+      ['address'],
+      ['email', 'mail', 'ip']
     );
 
-    const rawAdm = admKey ? String(row[admKey] || '').trim().replace(/\.0$/, '') : '';
-    const rawName = nameKey ? String(row[nameKey] || '').trim() : '';
-    const rawBatch = batchKey ? String(row[batchKey] || '').trim().replace(/\.0$/, '') : '';
+    const rawAdm = admKey ? cellToString(row[admKey]).replace(/\.0$/, '') : '';
+    const rawName = nameKey ? cellToString(row[nameKey]) : '';
+    const rawBatch = batchKey ? cellToString(row[batchKey]).replace(/\.0$/, '') : '';
 
     if (!rawAdm) {
       invalidRows.push({ rowNumber: rowNum, reason: 'Missing Admission Number', data: row });
@@ -234,35 +432,35 @@ export function validateAlumniRows(rows: any[]): ValidatedImportResult {
       invalidRows.push({ rowNumber: rowNum, reason: 'Missing Batch', data: row });
       return;
     }
-    if (seenAdmissionNumbers.has(rawAdm)) {
+    if (seenAdmissionNumbers.has(rawAdm.toLowerCase())) {
       invalidRows.push({ rowNumber: rowNum, reason: `Duplicate Admission Number in spreadsheet: ${rawAdm}`, data: row });
       return;
     }
 
-    seenAdmissionNumbers.add(rawAdm);
+    seenAdmissionNumbers.add(rawAdm.toLowerCase());
 
     validRows.push({
       admissionNumber: rawAdm,
       name: rawName,
       passoutBatchYear: rawBatch,
-      completedClass: row['Completed Class'] || '10th Standard',
-      zoneName: zoneKey ? String(row[zoneKey] || '').trim() : undefined,
-      phone: phoneKey ? String(row[phoneKey] || '').trim() : undefined,
-      whatsappNumber: row['WhatsApp Number'] ? String(row['WhatsApp Number']).trim() : undefined,
-      email: emailKey ? String(row[emailKey] || '').trim() : undefined,
-      currentStatus: statusKey ? String(row[statusKey] || '').trim() : 'Higher Studies',
-      currentInstitution: orgKey ? String(row[orgKey] || '').trim() : undefined,
-      courseOrDegree: courseKey ? String(row[courseKey] || '').trim() : undefined,
-      currentCity: cityKey ? String(row[cityKey] || '').trim() : undefined,
-      currentState: row['State'] ? String(row['State']).trim() : 'Kerala',
-      permanentAddress: addressKey ? String(row[addressKey] || '').trim() : undefined,
-      bloodGroup: row['Blood Group'] ? String(row['Blood Group']).trim() : undefined,
-      gender: row['Gender'] ? String(row['Gender']).trim() : undefined,
+      completedClass: completedClassKey ? cellToString(row[completedClassKey]) || '10th Standard' : '10th Standard',
+      zoneName: zoneKey ? cellToString(row[zoneKey]) || undefined : undefined,
+      phone: phoneKey ? cellToString(row[phoneKey]).replace(/\.0$/, '') || undefined : undefined,
+      whatsappNumber: whatsappKey ? cellToString(row[whatsappKey]).replace(/\.0$/, '') || undefined : undefined,
+      email: emailKey ? cellToString(row[emailKey]) || undefined : undefined,
+      currentStatus: statusKey ? cellToString(row[statusKey]) || 'Higher Studies' : 'Higher Studies',
+      currentInstitution: orgKey ? cellToString(row[orgKey]) || undefined : undefined,
+      courseOrDegree: courseKey ? cellToString(row[courseKey]) || undefined : undefined,
+      currentCity: cityKey ? cellToString(row[cityKey]) || undefined : undefined,
+      currentState: stateKey ? cellToString(row[stateKey]) || 'Kerala' : 'Kerala',
+      permanentAddress: addressKey ? cellToString(row[addressKey]) || undefined : undefined,
+      bloodGroup: bloodGroupKey ? cellToString(row[bloodGroupKey]) || undefined : undefined,
+      gender: genderKey ? cellToString(row[genderKey]) || undefined : undefined,
     });
   });
 
   return {
-    totalRows: rows.length,
+    totalRows: validRows.length + invalidRows.length,
     validRows,
     invalidRows,
     errors,
@@ -355,11 +553,10 @@ export async function parseIflahFundExcel(file: File): Promise<any[]> {
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
-        const rawJson = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-        resolve(rawJson);
+        resolve(parseWorksheetRows(worksheet));
       } catch (err) {
         reject(err);
       }
@@ -380,38 +577,65 @@ export function validateIflahFundRows(
   const validRows: IflahFundImportRow[] = [];
   const invalidRows: { rowNumber: number; reason: string; data: any }[] = [];
   const errors: string[] = [];
+  const normalizedKnown =
+    knownAdmissionNumbers && knownAdmissionNumbers.size > 0
+      ? new Set(Array.from(knownAdmissionNumbers).map((a) => a.trim().replace(/\.0$/, '').toLowerCase()))
+      : null;
 
   rows.forEach((row, index) => {
     const rowNum = index + 2;
 
-    const admKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('admission') || k.toLowerCase().includes('ad.no') || k.toLowerCase().includes('adno')
+    const hasAnyValue = Object.values(row).some((v) => cellToString(v) !== '');
+    if (!hasAnyValue) return;
+
+    const admKey = findHeaderKey(
+      row,
+      ['admission no', 'admission number', 'ad no', 'adm no', 'adno', 'admno', 'reg no', 'roll no'],
+      ['admission', 'adno', 'admno'],
+      ['year', 'date', 'status', 'class', 'batch', 'type', 'mode', 'fee', 'category']
     );
-    const amountKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('amount') || k.toLowerCase().includes('paid') || k.toLowerCase().includes('fee')
+    const amountKey = findHeaderKey(
+      row,
+      ['amount', 'amount paid', 'paid amount', 'fee'],
+      ['amount', 'paid', 'fee']
     );
-    const levelKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('level') || k.toLowerCase().includes('term') || k.toLowerCase().includes('installment')
+    const levelKey = findHeaderKey(
+      row,
+      ['level', 'instalment', 'installment', 'term'],
+      ['level', 'term', 'instalment', 'installment']
     );
-    const nameKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('name')
+    const nameKey = findHeaderKey(
+      row,
+      ['alumni name', 'alumnus name', 'full name', 'student name', 'name'],
+      ['alumniname', 'alumnusname', 'fullname', 'studentname', 'name'],
+      ['zone', 'chapter', 'level', 'bank', 'mode', 'method']
     );
-    const modeKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('mode') || k.toLowerCase().includes('method')
+    const modeKey = findHeaderKey(
+      row,
+      ['payment mode', 'payment method', 'mode', 'method'],
+      ['mode', 'method']
     );
-    const refKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('ref') || k.toLowerCase().includes('transaction') || k.toLowerCase().includes('utr')
+    const refKey = findHeaderKey(
+      row,
+      ['transaction ref', 'utr', 'reference', 'ref no', 'transaction id'],
+      ['ref', 'transaction', 'utr']
     );
-    const dateKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('date')
+    const dateKey = findHeaderKey(
+      row,
+      ['payment date', 'date'],
+      ['date'],
+      ['update', 'create', 'birth', 'dob']
     );
-    const notesKey = Object.keys(row).find((k) =>
-      k.toLowerCase().includes('note') || k.toLowerCase().includes('remark')
+    const notesKey = findHeaderKey(
+      row,
+      ['remarks / notes', 'remarks', 'notes', 'note', 'remark'],
+      ['note', 'remark']
     );
 
-    const rawAdm = admKey ? String(row[admKey] || '').trim().replace(/\.0$/, '') : '';
-    const rawAmountStr = amountKey ? String(row[amountKey] || '').trim() : '';
-    const numAmount = parseFloat(rawAmountStr);
+    const rawAdm = admKey ? cellToString(row[admKey]).replace(/\.0$/, '') : '';
+    const rawAmountStr = amountKey ? cellToString(row[amountKey]) : '';
+    const cleanedAmountStr = rawAmountStr.replace(/[₹,\s]/g, '');
+    const numAmount = parseFloat(cleanedAmountStr);
 
     if (!rawAdm) {
       invalidRows.push({ rowNumber: rowNum, reason: 'Missing Admission Number', data: row });
@@ -423,17 +647,17 @@ export function validateIflahFundRows(
       return;
     }
 
-    if (knownAdmissionNumbers && knownAdmissionNumbers.size > 0 && !knownAdmissionNumbers.has(rawAdm)) {
+    if (normalizedKnown && !normalizedKnown.has(rawAdm.toLowerCase())) {
       invalidRows.push({ rowNumber: rowNum, reason: `Admission Number "${rawAdm}" not found in Alumni Directory`, data: row });
       return;
     }
 
-    const rawLevel = levelKey ? String(row[levelKey] || '').trim() : "Rabee'";
-    const rawName = nameKey ? String(row[nameKey] || '').trim() : '';
-    const rawMode = modeKey ? String(row[modeKey] || '').trim() : 'UPI';
-    const rawRef = refKey ? String(row[refKey] || '').trim() : '';
-    const rawDate = dateKey ? String(row[dateKey] || '').trim() : '';
-    const rawNotes = notesKey ? String(row[notesKey] || '').trim() : '';
+    const rawLevel = levelKey ? cellToString(row[levelKey]) : "Rabee'";
+    const rawName = nameKey ? cellToString(row[nameKey]) : '';
+    const rawMode = modeKey ? cellToString(row[modeKey]) : 'UPI';
+    const rawRef = refKey ? cellToString(row[refKey]) : '';
+    const rawDate = dateKey ? normalizeExcelDate(row[dateKey]) : undefined;
+    const rawNotes = notesKey ? cellToString(row[notesKey]) : '';
 
     validRows.push({
       admissionNumber: rawAdm,
@@ -442,13 +666,13 @@ export function validateIflahFundRows(
       amount: numAmount,
       paymentMethod: rawMode || 'UPI',
       transactionRef: rawRef || undefined,
-      paymentDate: rawDate || undefined,
+      paymentDate: rawDate,
       notes: rawNotes || undefined,
     });
   });
 
   return {
-    totalRows: rows.length,
+    totalRows: validRows.length + invalidRows.length,
     validRows,
     invalidRows,
     errors,
